@@ -207,7 +207,6 @@ UI／SMBIOS／Memory Map 邏輯參考 [FirmwareDashboardPkg](https://github.com/
 | `PolicyEnabled`／`HotspotEnabled` | 建置時的 PCD |
 | `rank,...` | 有收集時的項目列；baseline 常為 `hotspot,error` |
 
-更細的本地紀錄（若有）在 `edk2/BootTimeOptPkg/docs/`（此目錄不推送到 GitHub）。
 
 ### 本次測試結果（2026-11-17，每組 10 次，含 Protocol）
 
