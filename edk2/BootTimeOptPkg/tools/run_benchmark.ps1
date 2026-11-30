@@ -9,13 +9,13 @@
       3) 用 QEMU 開機 N 次，從序列埠抓 CSV
       4) 算出平均／中位數等，寫到 results\ 資料夾
 
-  -Mode baseline  → 少開額外紀錄
-  -Mode optimized → 開啟額外效能紀錄（不是「已經加速」的意思）
+  -Mode baseline     → 少開額外紀錄
+  -Mode instrumented → 啟用額外效能紀錄（Hotspot／Policy；不是開機加速）
 #>
 Param(
   [Parameter(Mandatory = $true)]
   [string]$Edk2Root,
-  [ValidateSet("baseline", "optimized")]
+  [ValidateSet("baseline", "instrumented")]
   [string]$Mode = "baseline",
   [ValidateSet("DEBUG", "RELEASE")]
   [string]$Target = "RELEASE",
@@ -190,8 +190,8 @@ $outRoot = Join-Path $Edk2Root "BootTimeOptPkg\results\${Mode}-${stamp}"
 $rawDir = Join-Path $outRoot "raw"
 New-Item -Path $rawDir -ItemType Directory -Force | Out-Null
 
-# baseline: Policy=0 Hotspot=0; optimized: Policy=1 Hotspot=1 (both PCDs must agree for collection).
-$policyValue = if ($Mode -eq "optimized") { "TRUE" } else { "FALSE" }
+# baseline: Policy=0 Hotspot=0; instrumented: Policy=1 Hotspot=1 (both PCDs must agree for collection).
+$policyValue = if ($Mode -eq "instrumented") { "TRUE" } else { "FALSE" }
 $hotspotValue = $policyValue
 $pcdPolicy = "gBootTimeOptPkgTokenSpaceGuid.PcdBootTimeOptEnablePolicy=$policyValue"
 $pcdHotspot = "gBootTimeOptPkgTokenSpaceGuid.PcdBootTimeOptEnableHotspot=$hotspotValue"

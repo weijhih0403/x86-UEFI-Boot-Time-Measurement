@@ -1,7 +1,7 @@
 <#
   compare_ab.ps1（比較兩組統計）
 
-  輸入：run_benchmark.ps1 產出的 baseline_stats.csv 與 optimized_stats.csv
+  輸入：run_benchmark.ps1 產出的 baseline_stats.csv 與 instrumented_stats.csv
   輸出：兩組各項指標的差值／百分比，方便看「多開紀錄」後數字差多少。
   注意：差值 ≠ 證明開機被加速；兩組主要差在是否啟用額外量測。
 #>
@@ -9,7 +9,7 @@ Param(
   [Parameter(Mandatory = $true)]
   [string]$BaselineStatsCsv,
   [Parameter(Mandatory = $true)]
-  [string]$OptimizedStatsCsv,
+  [string]$InstrumentedStatsCsv,
   [string]$OutputDir
 )
 
@@ -27,54 +27,54 @@ function To-Number {
 function ImprovementPercent {
   param(
     [double]$Baseline,
-    [double]$Optimized
+    [double]$Instrumented
   )
 
   if ($Baseline -le 0) {
     return 0.0
   }
 
-  return (($Baseline - $Optimized) / $Baseline) * 100.0
+  return (($Baseline - $Instrumented) / $Baseline) * 100.0
 }
 
 if (!(Test-Path -Path $BaselineStatsCsv -PathType Leaf)) {
   throw "Baseline stats CSV not found: $BaselineStatsCsv"
 }
-if (!(Test-Path -Path $OptimizedStatsCsv -PathType Leaf)) {
-  throw "Optimized stats CSV not found: $OptimizedStatsCsv"
+if (!(Test-Path -Path $InstrumentedStatsCsv -PathType Leaf)) {
+  throw "Instrumented stats CSV not found: $InstrumentedStatsCsv"
 }
 
 $baselineRows = Import-Csv -Path $BaselineStatsCsv
-$optimizedRows = Import-Csv -Path $OptimizedStatsCsv
+$instrumentedRows = Import-Csv -Path $InstrumentedStatsCsv
 
-$optimizedByMetric = @{}
-foreach ($row in $optimizedRows) {
-  $optimizedByMetric[$row.Metric] = $row
+$instrumentedByMetric = @{}
+foreach ($row in $instrumentedRows) {
+  $instrumentedByMetric[$row.Metric] = $row
 }
 
 $abRows = @()
 foreach ($b in $baselineRows) {
-  if (-not $optimizedByMetric.ContainsKey($b.Metric)) {
+  if (-not $instrumentedByMetric.ContainsKey($b.Metric)) {
     continue
   }
 
-  $o = $optimizedByMetric[$b.Metric]
+  $o = $instrumentedByMetric[$b.Metric]
   $baselineMean = To-Number $b.MeanNs
-  $optimizedMean = To-Number $o.MeanNs
-  $delta = $optimizedMean - $baselineMean
-  $improve = ImprovementPercent -Baseline $baselineMean -Optimized $optimizedMean
+  $instrumentedMean = To-Number $o.MeanNs
+  $delta = $instrumentedMean - $baselineMean
+  $improve = ImprovementPercent -Baseline $baselineMean -Instrumented $instrumentedMean
 
   $abRows += [pscustomobject]@{
-    Metric             = $b.Metric
-    BaselineMeanNs     = [Math]::Round($baselineMean, 2)
-    OptimizedMeanNs    = [Math]::Round($optimizedMean, 2)
-    DeltaNs            = [Math]::Round($delta, 2)
-    ImprovementPercent = [Math]::Round($improve, 2)
+    Metric               = $b.Metric
+    BaselineMeanNs       = [Math]::Round($baselineMean, 2)
+    InstrumentedMeanNs   = [Math]::Round($instrumentedMean, 2)
+    DeltaNs              = [Math]::Round($delta, 2)
+    ImprovementPercent   = [Math]::Round($improve, 2)
   }
 }
 
 if ($abRows.Count -eq 0) {
-  throw "No overlapping metrics found between baseline and optimized stats."
+  throw "No overlapping metrics found between baseline and instrumented stats."
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
@@ -89,22 +89,22 @@ $abRows | Export-Csv -Path $abCsv -NoTypeInformation -Encoding utf8
 
 $md = Join-Path $OutputDir "ab_comparison.md"
 $lines = @(
-  "# Boot-Time Measurement A/B Comparison",
+  "# Boot-Time Measurement Comparison (baseline vs instrumented)",
   "",
   "- Baseline: ``$BaselineStatsCsv``",
-  "- Optimized: ``$OptimizedStatsCsv``",
+  "- Instrumented: ``$InstrumentedStatsCsv``",
   "- Generated: $(Get-Date -Format s)",
   "",
-  "| Metric | Baseline Mean (ns) | Optimized Mean (ns) | Delta (ns) | Improvement (%) |",
+  "| Metric | Baseline Mean (ns) | Instrumented Mean (ns) | Delta (ns) | Improvement (%) |",
   "|---|---:|---:|---:|---:|"
 )
 
 foreach ($r in $abRows) {
-  $lines += "| $($r.Metric) | $($r.BaselineMeanNs) | $($r.OptimizedMeanNs) | $($r.DeltaNs) | $($r.ImprovementPercent) |"
+  $lines += "| $($r.Metric) | $($r.BaselineMeanNs) | $($r.InstrumentedMeanNs) | $($r.DeltaNs) | $($r.ImprovementPercent) |"
 }
 
 $lines | Set-Content -Path $md -Encoding utf8
 
-Write-Host "A/B comparison complete:"
+Write-Host "Comparison complete (baseline vs instrumented):"
 Write-Host "  $abCsv"
 Write-Host "  $md"

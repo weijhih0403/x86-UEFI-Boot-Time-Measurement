@@ -2,7 +2,7 @@
 
 在 EDK II／OVMF 上量測 UEFI 韌體開機時間。本專案只保留新增或修改的程式碼，使用前需要整合至完整的 EDK II 專案，再以 QEMU 建置與執行。
 
-**這個專案在做什麼：** 在 DXE／BDS 階段記錄各段開機時間、輸出 CSV、重複開機做統計，並可用文字選單查看結果。
+**這個專案在做什麼：** 在 DXE／BDS 階段記錄各段開機時間、輸出 CSV、重複開機做統計，並可用文字選單查看結果。本專案目前是量測與對照，**不是**已經完成開機加速。
 
 ---
 
@@ -89,11 +89,10 @@ flowchart LR
 | `PcdBootTimeOptEnableHotspot` | 是否啟用上述收集 |
 
 - `-Mode baseline` → 兩者 FALSE（較少額外紀錄）  
-- `-Mode optimized` → 兩者 TRUE（啟用額外效能紀錄）
+- `-Mode instrumented` → 兩者 TRUE（啟用額外效能紀錄／埋點；**不是**開機加速）
 
 CSV 的 `PolicyEnabled`／`HotspotEnabled` 對應建置時的 PCD。  
-若有 `PerformanceEx` 詳細紀錄會優先使用；否則改用階段時間作為分析依據（本次測試結果多為 `PHASE / EndOfDxe->ReadyToBoot`）。  
-請注意：`optimized` 只表示「開啟額外紀錄的那一組」，**不是**「已經改過開機流程、完成加速」的意思。
+若有 `PerformanceEx` 詳細紀錄會優先使用；否則改用階段時間作為分析依據（本次測試結果多為 `PHASE / EndOfDxe->ReadyToBoot`）。
 
 ---
 
@@ -181,13 +180,13 @@ UI／SMBIOS／Memory Map 邏輯參考 [FirmwareDashboardPkg](https://github.com/
   -BootTimeoutSec 90
 ```
 
-3. 第二組（啟用額外效能紀錄）：同上，改 `-Mode optimized`。  
+3. 第二組（啟用額外效能紀錄）：同上，改 `-Mode instrumented`。  
 4. 比較：
 
 ```powershell
 .\BootTimeOptPkg\tools\compare_ab.ps1 `
   -BaselineStatsCsv <...>\baseline_stats.csv `
-  -OptimizedStatsCsv <...>\optimized_stats.csv `
+  -InstrumentedStatsCsv <...>\instrumented_stats.csv `
   -OutputDir <輸出資料夾>
 ```
 
@@ -212,19 +211,19 @@ UI／SMBIOS／Memory Map 邏輯參考 [FirmwareDashboardPkg](https://github.com/
 
 ### 本次測試結果（2026-11-17，每組 10 次，含 Protocol）
 
-目錄：`baseline-20261117-233118`、`optimized-20261117-233009`、`ab-20261117-protocol`。
+目錄：`baseline-20261117-233118`、`optimized-20261117-233009`（當時目錄名；即現在的 **instrumented**）、`ab-20261117-protocol`。
 
-| 測量區間 | Baseline 平均 | Optimized 平均 | 差值 |
+| 測量區間 | Baseline 平均 | Instrumented 平均 | 差值 |
 |---|---:|---:|---:|
 | EndOfDxe → ReadyToBoot | 639.79 ms | 656.88 ms | +17.09 ms |
 | Driver 入口 → ExitBootServices | 1,432.01 ms | 1,473.40 ms | +41.39 ms |
 
-啟用額外效能紀錄的那一組，本次測得時間略高，符合「多做紀錄有成本」；**不是**開機加速。Protocol 改進的是同開機內的資料介面。
+啟用額外效能紀錄（instrumented）的那一組，本次測得時間略高，符合「多做紀錄有成本」；**不是**開機加速。Protocol 改進的是同開機內的資料介面。
 
 補充：
 
-- baseline：`PolicyEnabled=0, HotspotEnabled=0`；optimized：`1,1`  
-- optimized 有 HotspotRank1（約 643 ms，多為階段備援）  
+- baseline：`PolicyEnabled=0, HotspotEnabled=0`；instrumented：`1,1`  
+- instrumented 有 HotspotRank1（約 643 ms，多為階段備援）  
 - BDS 細分中 PreConnect 仍最大（約 399–401 ms）
 
 ---
@@ -235,5 +234,5 @@ UI／SMBIOS／Memory Map 邏輯參考 [FirmwareDashboardPkg](https://github.com/
 2. `BootTimeDump` 會呼叫 `ExitBootServices`，但不載入作業系統；`BootTimeDashboard` 不呼叫 ExitBootServices。  
 3. 執行時間較長的項目紀錄，常常是無法取得詳細紀錄時改用階段時間作為分析依據，不是每個驅動程式的詳細排名。  
 4. Dashboard／Dump 優先 Protocol（本次開機）；NVRAM 備援可能來自前次開機。  
-5. `optimized`／Policy 只控制是否啟用額外紀錄，不代表已完成開機加速。  
+5. `instrumented`／Policy 只控制是否啟用額外紀錄，不代表已完成開機加速。  
 6. ExitBootServices 之後不可再用 LocateProtocol；最終腳本仍依 Variable／序列埠 CSV。
